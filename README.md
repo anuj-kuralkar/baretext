@@ -9,7 +9,7 @@
 
 Baretext is a Bun workspace monorepo consisting of:
 
-- `apps/web`: Next.js frontend with a Lexical (Yjs) rich text editor.
+- `apps/web`: Next.js frontend with a Lexical (Y) rich text editor.
 - `apps/api`: ElysiaJS backend.
 - `packages/*`: Shared internal packages.
 

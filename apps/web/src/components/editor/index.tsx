@@ -32,8 +32,8 @@ import {
   type YOfflineSession,
 } from "@lexical/y/offline";
 import { Awareness } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import * as Y from "yjs";
 
 import { useNotePacedMutations } from "@/collections/note";
 import { CollaborativeCursors } from "@/components/editor/collaborative-cursors";
@@ -44,7 +44,7 @@ import { setupEditorCollabSync } from "@/components/editor/sync-lifecycle";
 import { editorTheme } from "@/components/editor/theme";
 import { NeonRealtimeProvider } from "@/lib/neon-realtime-provider";
 
-// The backend stores one append-only Yjs document per note. It has no room
+// The backend stores one append-only Y document per note. It has no room
 // generations, so the note's document never moves to another epoch.
 const OFFLINE_EPOCH = "1";
 
@@ -161,7 +161,7 @@ function EditorWorkspace({
               try {
                 Y.applyUpdate(doc, loaded.state, "offline");
               } catch (error) {
-                console.warn("Failed to apply stored Yjs state:", error);
+                console.warn("Failed to apply stored Y state:", error);
               }
             }
 
@@ -173,7 +173,7 @@ function EditorWorkspace({
               loaded,
               offline: { stage: "replay", store, persist: "document" },
               onError: (error) => {
-                console.error("Offline Yjs store error:", error);
+                console.error("Offline Y store error:", error);
               },
               stopSync: () => provider.destroy(),
               writeDelay: 250,
@@ -193,7 +193,7 @@ function EditorWorkspace({
             }
           }
         } catch (error) {
-          console.warn("Failed to attach the offline Yjs store:", error);
+          console.warn("Failed to attach the offline Y store:", error);
         }
       }
 

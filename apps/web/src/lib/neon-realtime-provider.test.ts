@@ -4,14 +4,14 @@ import type {
   SealedLiveQuery,
 } from "@neon/realtime/client";
 import { Awareness, encodeAwarenessUpdate } from "@y/protocols/awareness";
+import * as Y from "@y/y";
 import { describe, expect, it, vi } from "vitest";
-import * as Y from "yjs";
 
 import {
   NeonRealtimeProvider,
   toUint8Array,
-  type YdocAwarenessRow,
-  type YdocUpdateRow,
+  type YAwarenessRow,
+  type YUpdateRow,
 } from "./neon-realtime-provider";
 
 const NOTE_ID = "11111111-1111-1111-1111-111111111111";
@@ -44,21 +44,21 @@ class FakeSubscription<T> {
 }
 
 class FakeRealtimeClient {
-  readonly updatesSubscription = new FakeSubscription<YdocUpdateRow>();
-  readonly awarenessSubscription = new FakeSubscription<YdocAwarenessRow>();
+  readonly updatesSubscription = new FakeSubscription<YUpdateRow>();
+  readonly awarenessSubscription = new FakeSubscription<YAwarenessRow>();
 
   subscribe = vi.fn(
     (
       query: SealedLiveQuery<unknown>,
     ):
-      | MaterializedLiveQuerySubscription<YdocUpdateRow>
-      | MaterializedLiveQuerySubscription<YdocAwarenessRow> => {
+      | MaterializedLiveQuerySubscription<YUpdateRow>
+      | MaterializedLiveQuerySubscription<YAwarenessRow> => {
       if ((query as { kind?: string }).kind === "updates") {
         return this
-          .updatesSubscription as unknown as MaterializedLiveQuerySubscription<YdocUpdateRow>;
+          .updatesSubscription as unknown as MaterializedLiveQuerySubscription<YUpdateRow>;
       }
       return this
-        .awarenessSubscription as unknown as MaterializedLiveQuerySubscription<YdocAwarenessRow>;
+        .awarenessSubscription as unknown as MaterializedLiveQuerySubscription<YAwarenessRow>;
     },
   );
 
@@ -69,7 +69,7 @@ function readText(doc: Y.Doc, key = "content"): string {
   return String(doc.get(key));
 }
 
-function updateRow(doc: Y.Doc, id: string): YdocUpdateRow {
+function updateRow(doc: Y.Doc, id: string): YUpdateRow {
   return {
     id,
     noteId: NOTE_ID,
@@ -99,8 +99,8 @@ function createHarness({
   reconnectBaseDelayMs = 10,
   reconnectMaxDelayMs = 20,
 }: {
-  initialUpdates?: readonly YdocUpdateRow[];
-  initialAwareness?: readonly YdocAwarenessRow[];
+  initialUpdates?: readonly YUpdateRow[];
+  initialAwareness?: readonly YAwarenessRow[];
   liveOk?: boolean;
   doc?: Y.Doc;
   noteId?: string;
@@ -117,7 +117,7 @@ function createHarness({
   const fetchClient = vi.fn(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = input.toString();
-      if (url.includes("/yjs/live")) {
+      if (url.includes("/y/live")) {
         liveCalls.push(init ?? {});
         if (!liveOk) {
           return {
@@ -139,7 +139,7 @@ function createHarness({
           }),
         };
       }
-      if (url.includes("/yjs/update")) {
+      if (url.includes("/y/update")) {
         sentUpdates.push(new Uint8Array(init?.body as Uint8Array));
         return {
           ok: true,
@@ -148,7 +148,7 @@ function createHarness({
           json: async () => ({ txid: "tx-1" }),
         };
       }
-      if (url.includes("/yjs/awareness")) {
+      if (url.includes("/y/awareness")) {
         sentAwareness.push(new Uint8Array(init?.body as Uint8Array));
         return {
           ok: true,

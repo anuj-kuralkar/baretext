@@ -8,19 +8,19 @@ import {
   applyAwarenessUpdate,
   encodeAwarenessUpdate,
 } from "@y/protocols/awareness";
-import * as Y from "yjs";
+import * as Y from "@y/y";
 
 import { env } from "@/lib/env/client";
 import { createAppRealtime } from "@/lib/realtime";
 
-export interface YdocUpdateRow {
+export interface YUpdateRow {
   readonly id: string;
   readonly noteId: string;
   readonly op: Uint8Array | string | unknown;
   readonly userId: string;
 }
 
-export interface YdocAwarenessRow {
+export interface YAwarenessRow {
   readonly noteId: string;
   readonly op: Uint8Array | string | unknown;
   readonly updatedAt: Date | string;
@@ -58,28 +58,28 @@ export interface ConnectivityTarget {
 }
 
 interface SealedQueries {
-  updates: SealedLiveQuery<YdocUpdateRow>;
-  awareness: SealedLiveQuery<YdocAwarenessRow>;
-  initialUpdates?: readonly YdocUpdateRow[];
-  initialAwareness?: readonly YdocAwarenessRow[];
+  updates: SealedLiveQuery<YUpdateRow>;
+  awareness: SealedLiveQuery<YAwarenessRow>;
+  initialUpdates?: readonly YUpdateRow[];
+  initialAwareness?: readonly YAwarenessRow[];
 }
 
 const REMOTE_ORIGIN = "remote";
 const EMPTY_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
 
-/** A failed request to the app's Yjs API, with retry intent attached. */
-class YjsRequestError extends Error {
+/** A failed request to the app's Y API, with retry intent attached. */
+class YRequestError extends Error {
   constructor(
     message: string,
     readonly retryable: boolean,
   ) {
     super(message);
-    this.name = "YjsRequestError";
+    this.name = "YRequestError";
   }
 }
 
 function isRetryableError(error: unknown): boolean {
-  return !(error instanceof YjsRequestError) || error.retryable;
+  return !(error instanceof YRequestError) || error.retryable;
 }
 
 function isEmptyUpdate(update: Uint8Array): boolean {
@@ -134,7 +134,7 @@ export function toUint8Array(val: unknown): Uint8Array {
 }
 
 /**
- * Custom Yjs provider using Neon Realtime for live SQL query subscriptions.
+ * Custom Y provider using Neon Realtime for live SQL query subscriptions.
  *
  * The provider is intentionally inert until {@link connect} is called: React
  * (and React Strict Mode) mounts effects twice, so construction must not open
@@ -169,9 +169,9 @@ export class NeonRealtimeProvider {
   private readonly reconnectBaseDelayMs: number;
   private readonly reconnectMaxDelayMs: number;
 
-  private updatesSubscription: MaterializedLiveQuerySubscription<YdocUpdateRow> | null =
+  private updatesSubscription: MaterializedLiveQuerySubscription<YUpdateRow> | null =
     null;
-  private awarenessSubscription: MaterializedLiveQuerySubscription<YdocAwarenessRow> | null =
+  private awarenessSubscription: MaterializedLiveQuerySubscription<YAwarenessRow> | null =
     null;
 
   private readonly appliedUpdates = new Set<string>();
@@ -550,7 +550,7 @@ export class NeonRealtimeProvider {
     }
   }
 
-  private applyRemoteUpdate(row: YdocUpdateRow): void {
+  private applyRemoteUpdate(row: YUpdateRow): void {
     if (this.appliedUpdates.has(row.id)) return;
     this.appliedUpdates.add(row.id);
 
@@ -561,25 +561,25 @@ export class NeonRealtimeProvider {
     } catch (error) {
       // One corrupt row must not stop the rest of the document from
       // syncing. The server keeps the row; the client stays usable.
-      console.warn(`Skipping invalid Yjs update row ${row.id}:`, error);
+      console.warn(`Skipping invalid Y update row ${row.id}:`, error);
     }
   }
 
-  private applyRemoteAwareness(row: YdocAwarenessRow): void {
+  private applyRemoteAwareness(row: YAwarenessRow): void {
     const bytes = toUint8Array(row.op);
     if (bytes.byteLength === 0) return;
     try {
       applyAwarenessUpdate(this.awareness, bytes, REMOTE_ORIGIN);
     } catch (error) {
       console.warn(
-        `Skipping invalid Yjs awareness row for ${row.noteId}:`,
+        `Skipping invalid Y awareness row for ${row.noteId}:`,
         error,
       );
     }
   }
 
   private async fetchSealedQueries(): Promise<SealedQueries> {
-    const liveUrl = new URL("/yjs/live", this.apiUrl);
+    const liveUrl = new URL("/y/live", this.apiUrl);
     liveUrl.searchParams.set("noteId", this.noteId);
 
     const res = await this.fetchClient(liveUrl.toString(), {
@@ -588,7 +588,7 @@ export class NeonRealtimeProvider {
     });
 
     if (!res.ok) {
-      throw new YjsRequestError(
+      throw new YRequestError(
         `Failed to fetch live queries for note ${this.noteId}: ${res.status} ${res.statusText}`,
         res.status !== 401 && res.status !== 403 && res.status !== 404,
       );
@@ -685,7 +685,7 @@ export class NeonRealtimeProvider {
   }
 
   private async sendDocUpdate(update: Uint8Array): Promise<void> {
-    const updateUrl = new URL("/yjs/update", this.apiUrl);
+    const updateUrl = new URL("/y/update", this.apiUrl);
     updateUrl.searchParams.set("noteId", this.noteId);
 
     const res = await this.fetchClient(updateUrl.toString(), {
@@ -770,7 +770,7 @@ export class NeonRealtimeProvider {
     if (clients.length === 0) return;
 
     const update = encodeAwarenessUpdate(this.awareness, clients);
-    const awarenessUrl = new URL("/yjs/awareness", this.apiUrl);
+    const awarenessUrl = new URL("/y/awareness", this.apiUrl);
     awarenessUrl.searchParams.set("noteId", this.noteId);
 
     const res = await this.fetchClient(awarenessUrl.toString(), {

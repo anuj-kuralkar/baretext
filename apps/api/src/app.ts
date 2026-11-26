@@ -5,7 +5,7 @@ import { env } from "./libs/env";
 import { posthog } from "./libs/posthog";
 import { auth } from "./routes/auth/index";
 import { note } from "./routes/note/index";
-import { yjs } from "./routes/yjs/index";
+import { y } from "./routes/y/index";
 
 export const app = new Elysia()
   .use(
@@ -21,6 +21,6 @@ export const app = new Elysia()
   })
   .use(auth)
   .use(note)
-  .use(yjs);
+  .use(y);
 
 export type App = typeof app;

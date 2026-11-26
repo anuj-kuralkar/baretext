@@ -89,7 +89,7 @@ export const note = snakeCase.table("note", {
 });
 
 /**
- * One Yjs document update for a note, stored as raw bytes; Neon Realtime
+ * One Y document update for a note, stored as raw bytes; Neon Realtime
  * live queries stream these rows to editors over the API.
  */
 export const ydocUpdate = snakeCase.table(
@@ -111,7 +111,7 @@ export const ydocUpdate = snakeCase.table(
 );
 
 /**
- * A user's latest Yjs awareness (presence) op on a note, stored in place:
+ * A user's latest Y awareness (presence) op on a note, stored in place:
  * (userId, noteId) is the primary key, so there is one row per participant
  * per note.
  */

@@ -11,8 +11,8 @@ import {
 import { RichTextExtension } from "@lexical/rich-text";
 import { createYBinding, createYDoc } from "@lexical/y";
 import { loadYOffline, openYOfflineStore } from "@lexical/y/offline";
+import * as Y from "@y/y";
 import { defineExtension } from "lexical";
-import * as Y from "yjs";
 
 import { NeonRealtimeProvider } from "@/lib/neon-realtime-provider";
 
@@ -75,7 +75,7 @@ export async function exportNote(
     }
   }
 
-  // 3. Bind Yjs doc to headless Lexical editor
+  // 3. Bind Y doc to headless Lexical editor
   const editor = buildEditorFromExtensions(exportExtension);
   const binding = createYBinding(editor, {
     doc,

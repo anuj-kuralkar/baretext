@@ -25,7 +25,7 @@ async function assertNoteOwner({
   }
 }
 
-export async function getYjsLive({
+export async function getYLive({
   noteId,
   userId,
 }: {

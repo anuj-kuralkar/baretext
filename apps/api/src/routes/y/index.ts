@@ -1,24 +1,24 @@
 import { Elysia } from "elysia";
 import { authPlugin } from "../../plugins/auth";
-import * as YjsModel from "./model";
-import { getYjsLive, saveAwareness, saveUpdate } from "./service";
+import * as YModel from "./model";
+import { getYLive, saveAwareness, saveUpdate } from "./service";
 
-export const yjs = new Elysia({ prefix: "/yjs" })
+export const y = new Elysia({ prefix: "/y" })
   .use(authPlugin)
   .get(
     "/live",
     {
-      query: YjsModel.LiveGet.Query,
+      query: YModel.LiveGet.Query,
       auth: true,
     },
     async ({ query: { noteId }, user }) => {
-      return getYjsLive({ noteId, userId: user.id });
+      return getYLive({ noteId, userId: user.id });
     },
   )
   .put(
     "/update",
     {
-      query: YjsModel.UpdatePut.Query,
+      query: YModel.UpdatePut.Query,
       auth: true,
     },
     async ({ request, query: { noteId }, user }) => {
@@ -29,7 +29,7 @@ export const yjs = new Elysia({ prefix: "/yjs" })
   .put(
     "/awareness",
     {
-      query: YjsModel.AwarenessPut.Query,
+      query: YModel.AwarenessPut.Query,
       auth: true,
     },
     async ({ request, user, query: { noteId } }) => {

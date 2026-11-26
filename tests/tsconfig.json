@@ -29,9 +29,7 @@
       "@baretext/test": ["../packages/test/src/index.ts"],
       "@baretext/db": ["../packages/db/src/index.ts"],
       "@baretext/db/*": ["../packages/db/src/*"],
-      "@/*": ["../apps/web/src/*"],
-      "yjs": ["../apps/web/node_modules/yjs"],
-      "@y/protocols/*": ["../apps/web/node_modules/@y/protocols/*"]
+      "@/*": ["../apps/web/src/*"]
     }
   },
   "include": [

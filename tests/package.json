@@ -12,8 +12,9 @@
     "@baretext/test": "workspace:*",
     "@neon/realtime": "catalog:",
     "@types/bun": "catalog:",
+    "@y/protocols": "catalog:",
+    "@y/y": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "yjs": "npm:@y/y@14.0.0-rc.29"
+    "vitest": "catalog:"
   }
 }

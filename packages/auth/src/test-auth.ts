@@ -1,5 +1,3 @@
-import "./env.test";
-
 import { db } from "@baretext/db";
 import * as schema from "@baretext/db/schema";
 import {
@@ -12,11 +10,12 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { betterAuth } from "better-auth/minimal";
 import { emailOTP, testUtils } from "better-auth/plugins";
 import { redisSecondaryStorage } from "./adapters/redis-secondary-storage";
-import { env } from "./env.test";
+import { env } from "./env";
 
 /**
- * Test Better Auth server instance configured with testUtils plugin
- * and reading configuration from env.test.ts.
+ * Test Better Auth instance with the `testUtils` plugin enabled. It shares the
+ * same env schema as the production instance; `.env.test` is loaded by the
+ * test setup before this module is imported.
  */
 export const testAuth = betterAuth({
   appName: "Baretext",

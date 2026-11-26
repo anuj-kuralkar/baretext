@@ -4,7 +4,7 @@
 
 Baretext is a Bun workspace monorepo (`apps/web`, `apps/api`, `packages/*`).
 
-- **Web**: Next.js frontend with Lexical (Yjs) editor, synchronized via Neon Realtime and TanStack DB.
+- **Web**: Next.js frontend with Lexical (Y) editor, synchronized via Neon Realtime and TanStack DB.
 - **API**: ElysiaJS backend.
 - **Data**: Neon Postgres, Drizzle ORM, Upstash Redis.
 - **Auth**: Better Auth.
@@ -13,7 +13,7 @@ Baretext is a Bun workspace monorepo (`apps/web`, `apps/api`, `packages/*`).
 
 - **Environment**: Read `package.json` for dependency versions and workspace commands.
 - **Formatting**: Run `biome` scripts defined in the root `package.json` for linting.
-- **Testing**: Run tests using `bun run test` (Vitest), not bare `bun test`.
+- **Testing**: Run tests using `bun run test` (Vitest), not bare `bun test`. Unit tests are colocated as `*.test.ts`; end-to-end tests live in `tests/e2e` and exercise the app through its public API. Test app behavior, not library internals.
 - **React Compiler**: The React Compiler is active. NEVER use `useMemo`, `useCallback`, or `React.memo()`. Write standard inline functions and objects; rely on the compiler for optimization.
 - **Sync & Offline**: We use Neon Realtime and TanStack DB.
 

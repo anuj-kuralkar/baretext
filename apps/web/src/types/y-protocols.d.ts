@@ -1,5 +1,5 @@
 declare module "@y/protocols/awareness" {
-  import type * as Y from "yjs";
+  import type * as Y from "@y/y";
 
   export interface AwarenessChanges {
     added: number[];
