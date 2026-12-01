@@ -551,7 +551,8 @@ describe("NeonRealtimeProvider", () => {
 
     expect(sentAwareness).toHaveLength(1);
 
-    const remote = new Awareness(new Y.Doc());
+    const remoteDoc = new Y.Doc();
+    const remote = new Awareness(remoteDoc);
     remote.setLocalStateField("user", { name: "Grace", color: "#7c3aed" });
     const remoteUpdate = encodeAwarenessUpdate(remote, [remote.clientID]);
     realtime.awarenessSubscription.emit({
@@ -571,6 +572,12 @@ describe("NeonRealtimeProvider", () => {
       user: { name: "Grace", color: "#7c3aed" },
     });
 
+    // A dropped stream must not leave the peer's cursor behind.
+    provider.disconnect();
+    expect(provider.awareness.getStates().has(remote.clientID)).toBe(false);
+
+    remote.destroy();
+    remoteDoc.destroy();
     provider.destroy();
   });
 

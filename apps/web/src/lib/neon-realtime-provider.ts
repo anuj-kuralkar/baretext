@@ -7,6 +7,7 @@ import {
   Awareness,
   applyAwarenessUpdate,
   encodeAwarenessUpdate,
+  removeAwarenessStates,
 } from "@y/protocols/awareness";
 import * as Y from "@y/y";
 
@@ -16,13 +17,14 @@ import { createAppRealtime } from "@/lib/realtime";
 export interface YUpdateRow {
   readonly id: string;
   readonly noteId: string;
-  readonly op: Uint8Array | string | unknown;
+  /** `bytea` as it arrives from Postgres; decode with {@link toUint8Array}. */
+  readonly op: unknown;
   readonly userId: string;
 }
 
 export interface YAwarenessRow {
   readonly noteId: string;
-  readonly op: Uint8Array | string | unknown;
+  readonly op: unknown;
   readonly updatedAt: Date | string;
   readonly userId: string;
 }
@@ -65,7 +67,18 @@ interface SealedQueries {
 }
 
 const REMOTE_ORIGIN = "remote";
-const EMPTY_UPDATE = Y.encodeStateAsUpdate(new Y.Doc());
+
+/** The update Y encodes for an empty document (two zero bytes). */
+function encodeEmptyUpdate(): Uint8Array<ArrayBuffer> {
+  const doc = new Y.Doc();
+  try {
+    return Y.encodeStateAsUpdate(doc);
+  } finally {
+    doc.destroy();
+  }
+}
+
+const EMPTY_UPDATE = encodeEmptyUpdate();
 
 /** A failed request to the app's Y API, with retry intent attached. */
 class YRequestError extends Error {
@@ -157,7 +170,7 @@ export class NeonRealtimeProvider {
   private readonly connectivityTarget: ConnectivityTarget | null;
   readonly debounceMs: number;
 
-  private pendingDocUpdates: Uint8Array[] = [];
+  private pendingDocUpdates: Uint8Array<ArrayBuffer>[] = [];
   private docUpdateTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingAwarenessClients = new Set<number>();
   private awarenessTimer: ReturnType<typeof setTimeout> | null = null;
@@ -289,21 +302,6 @@ export class NeonRealtimeProvider {
     }
     if (this.isStale(connection)) return;
 
-    // A scratch document holding only what the server has: the vector lets
-    // us send exactly the local edits the server lacks, instead of replaying
-    // the whole document (which grew a row per open) or losing offline edits
-    // (which the provider never saw as updates).
-    const serverDoc = new Y.Doc();
-    for (const row of sealed.initialUpdates ?? []) {
-      const bytes = toUint8Array(row.op);
-      if (bytes.byteLength === 0) continue;
-      try {
-        Y.applyUpdate(serverDoc, bytes);
-      } catch {
-        // The update was already rejected below; skip it here too.
-      }
-    }
-
     for (const row of sealed.initialUpdates ?? []) {
       this.applyRemoteUpdate(row);
     }
@@ -311,16 +309,9 @@ export class NeonRealtimeProvider {
       this.applyRemoteAwareness(row);
     }
 
-    if (this.isStale(connection)) {
-      serverDoc.destroy();
-      return;
-    }
+    if (this.isStale(connection)) return;
 
-    const localOnly = Y.encodeStateAsUpdate(
-      this.doc,
-      Y.encodeStateVector(serverDoc),
-    );
-    serverDoc.destroy();
+    const localOnly = this.encodeLocalOnly(sealed.initialUpdates ?? []);
 
     // Everything pending is included in `localOnly` (it is the document with
     // the server's vector removed), so replacing the queue avoids sending
@@ -414,11 +405,25 @@ export class NeonRealtimeProvider {
     this.connectionId++;
     this.stopListening();
     this.clearTimers();
+    this.clearRemoteAwareness();
 
     this.updatesSubscription?.unsubscribe();
     this.updatesSubscription = null;
     this.awarenessSubscription?.unsubscribe();
     this.awarenessSubscription = null;
+  }
+
+  /**
+   * Drop presence from peers whose stream just ended so their cursors do not
+   * linger. The next connect re-applies the rows the server still stores.
+   * `REMOTE_ORIGIN` keeps the removal from being sent back as a local change.
+   */
+  private clearRemoteAwareness(): void {
+    const remoteClients = [...this.awareness.getStates().keys()].filter(
+      (clientId) => clientId !== this.awareness.clientID,
+    );
+    if (remoteClients.length === 0) return;
+    removeAwarenessStates(this.awareness, remoteClients, REMOTE_ORIGIN);
   }
 
   destroy(): void {
@@ -578,6 +583,33 @@ export class NeonRealtimeProvider {
     }
   }
 
+  /**
+   * The local edits the server does not have yet. The stored rows are merged
+   * into a state vector without constructing a document. A corrupt row falls
+   * back to the full local document; re-sending structs the server already
+   * has is safe because updates only add state.
+   */
+  private encodeLocalOnly(
+    initialUpdates: readonly YUpdateRow[],
+  ): Uint8Array<ArrayBuffer> {
+    const updates = initialUpdates
+      .map((row) => toUint8Array(row.op))
+      .filter((bytes) => bytes.byteLength > 0);
+
+    if (updates.length === 0) {
+      return Y.encodeStateAsUpdate(this.doc);
+    }
+
+    try {
+      const serverStateVector = Y.encodeStateVectorFromUpdate(
+        Y.mergeUpdates(updates as Array<Uint8Array<ArrayBuffer>>),
+      );
+      return Y.encodeStateAsUpdate(this.doc, serverStateVector);
+    } catch {
+      return Y.encodeStateAsUpdate(this.doc);
+    }
+  }
+
   private async fetchSealedQueries(): Promise<SealedQueries> {
     const liveUrl = new URL("/y/live", this.apiUrl);
     liveUrl.searchParams.set("noteId", this.noteId);
@@ -615,7 +647,10 @@ export class NeonRealtimeProvider {
     ]);
   }
 
-  private handleDocUpdate = (update: Uint8Array, origin: unknown) => {
+  private handleDocUpdate = (
+    update: Uint8Array<ArrayBuffer>,
+    origin: unknown,
+  ) => {
     if (
       this.destroyed ||
       origin === REMOTE_ORIGIN ||
@@ -662,10 +697,7 @@ export class NeonRealtimeProvider {
     const first = updates[0];
     if (!first) return;
 
-    const merged =
-      updates.length === 1
-        ? first
-        : Y.mergeUpdates(updates as unknown as Array<Uint8Array<ArrayBuffer>>);
+    const merged = updates.length === 1 ? first : Y.mergeUpdates(updates);
     if (isEmptyUpdate(merged)) return;
 
     this.flushInFlight = true;
@@ -684,7 +716,7 @@ export class NeonRealtimeProvider {
     }
   }
 
-  private async sendDocUpdate(update: Uint8Array): Promise<void> {
+  private async sendDocUpdate(update: Uint8Array<ArrayBuffer>): Promise<void> {
     const updateUrl = new URL("/y/update", this.apiUrl);
     updateUrl.searchParams.set("noteId", this.noteId);
 
@@ -694,7 +726,7 @@ export class NeonRealtimeProvider {
       headers: {
         "Content-Type": "application/octet-stream",
       },
-      body: update as unknown as BodyInit,
+      body: update,
     });
 
     if (!res.ok) {
