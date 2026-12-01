@@ -1,0 +1,20 @@
+{
+  "name": "@baretext/tests",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@baretext/api": "workspace:*",
+    "@baretext/db": "workspace:*",
+    "@baretext/test": "workspace:*",
+    "@neon/realtime": "catalog:",
+    "@types/bun": "catalog:",
+    "@y/protocols": "catalog:",
+    "@y/y": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
