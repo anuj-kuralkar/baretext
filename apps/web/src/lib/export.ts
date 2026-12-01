@@ -84,15 +84,15 @@ export async function exportNote(
     onStatus: () => {},
   });
 
-  // 4. Serialize
-  const result = editor.read(() =>
-    format === "html"
-      ? $generateHtmlFromNodes(editor)
-      : $convertToMarkdownString(),
-  );
-
-  binding.dispose();
-  doc.destroy();
-
-  return result;
+  try {
+    // 4. Serialize
+    return editor.read(() =>
+      format === "html"
+        ? $generateHtmlFromNodes(editor)
+        : $convertToMarkdownString(),
+    );
+  } finally {
+    binding.dispose();
+    doc.destroy();
+  }
 }

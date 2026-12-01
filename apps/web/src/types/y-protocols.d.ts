@@ -1,3 +1,7 @@
+/**
+ * `@y/protocols` publishes no declaration files. This shim mirrors the parts
+ * of `awareness.js` the app uses.
+ */
 declare module "@y/protocols/awareness" {
   import type * as Y from "@y/y";
 
