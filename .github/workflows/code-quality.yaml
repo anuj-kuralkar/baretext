@@ -11,117 +11,397 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
-    name: Check
+  changes:
+    name: Detect code changes
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Filter docs-only changes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base="$PR_BASE_SHA"
+          else
+            base="$PUSH_BEFORE_SHA"
+          fi
+
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+          if git diff --quiet "$base"...HEAD -- . \
+            ':(exclude)**/*.md' \
+            ':(exclude)docs/**' \
+            ':(exclude)LICENSE'; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    name: Typecheck
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Biome
-        uses: biomejs/setup-biome@v2
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
 
-      - name: Run Biome
-        run: biome ci .
+      - name: Typecheck workspaces
+        run: bun run check
+
+  biome:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: Run Biome CI checks
+        run: bunx biome ci --formatter-enabled=false --assist-enabled=false --reporter=concise .
+
+  format:
+    name: Format
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: Check formatting
+        run: bun run fmt:check
 
   build:
     name: Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       SKIP_ENV_VALIDATION: "true"
-
     steps:
       - name: Checkout branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
 
       - name: Build packages
         run: bun run build
 
   test-unit:
     name: Unit tests
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
 
       - name: Run unit tests
         run: bun run test:unit
 
-  test-browser:
-    name: Browser tests
+  coverage:
+    name: Coverage (tech debt)
+    needs: changes
+    if: github.event_name == 'push' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
     steps:
       - name: Checkout branch
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+      - name: Check coverage thresholds
+        run: bun run test:coverage
+
+  test-e2e:
+    name: E2E tests (Neon Branch)
+    needs:
+      - changes
+      - check
+    # Dependabot PRs cannot read environment secrets, so skip the expensive run.
+    if: |
+      needs.changes.outputs.code == 'true' &&
+      (github.event_name == 'push' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+          github.actor != 'dependabot[bot]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: ci-e2e
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+      BETTER_AUTH_URL: http://localhost:8080
+      WEB_URL: http://localhost:3000
+      GITHUB_CLIENT_ID: test-github-client-id
+      GITHUB_CLIENT_SECRET: test-github-client-secret
+      GOOGLE_CLIENT_ID: test-google-client-id
+      GOOGLE_CLIENT_SECRET: test-google-client-secret
+      UPSTASH_REDIS_REST_URL: ${{ vars.CI_UPSTASH_REDIS_REST_URL }}
+      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.CI_UPSTASH_REDIS_REST_TOKEN }}
+      ELECTRIC_URL: http://localhost:3001
+      AUTH_SENDER_EMAIL: "Baretext <ci@example.com>"
+      RESEND_API_KEY: re_test_dummy_key
+      VERCEL_ENV: development
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
+
+      - name: Validate CI environment
+        env:
+          NEON_API_KEY_VALUE: ${{ secrets.CI_NEON_API_KEY }}
+          NEON_PROJECT_ID_VALUE: ${{ vars.CI_NEON_PROJECT_ID }}
+          UPSTASH_URL_VALUE: ${{ vars.CI_UPSTASH_REDIS_REST_URL }}
+          UPSTASH_TOKEN_VALUE: ${{ secrets.CI_UPSTASH_REDIS_REST_TOKEN }}
+        run: |
+          set -euo pipefail
+          missing=0
+
+          if [ -z "$NEON_API_KEY_VALUE" ]; then
+            echo "::error::Missing CI_NEON_API_KEY in the ci-e2e environment"
+            missing=1
+          fi
+          if [ -z "$NEON_PROJECT_ID_VALUE" ]; then
+            echo "::error::Missing CI_NEON_PROJECT_ID in the ci-e2e environment"
+            missing=1
+          fi
+          if [ -z "$UPSTASH_URL_VALUE" ]; then
+            echo "::error::Missing CI_UPSTASH_REDIS_REST_URL in the ci-e2e environment"
+            missing=1
+          fi
+          if [ -z "$UPSTASH_TOKEN_VALUE" ]; then
+            echo "::error::Missing CI_UPSTASH_REDIS_REST_TOKEN in the ci-e2e environment"
+            missing=1
+          fi
+
+          exit "$missing"
+
+      - name: Generate ephemeral auth secret
+        run: |
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          echo "BETTER_AUTH_SECRET=$secret" >> "$GITHUB_ENV"
+
+      - name: Set Neon branch expiry
+        id: expiry
+        run: echo "at=$(date -u -d '+2 hours' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Create Neon branch
+        id: neon-branch
+        uses: neondatabase/create-branch-action@72ed4f69a12b6be9c16aebfad893f6a21e9aba8b # v6.4.0
+        with:
+          project_id: ${{ vars.CI_NEON_PROJECT_ID }}
+          api_key: ${{ secrets.CI_NEON_API_KEY }}
+          branch_name: ci-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          parent_branch: main
+          expires_at: ${{ steps.expiry.outputs.at }}
+
+      - name: Export Neon branch database URLs
+        env:
+          DB_URL: ${{ steps.neon-branch.outputs.db_url_pooled }}
+          DB_URL_UNPOOLED: ${{ steps.neon-branch.outputs.db_url }}
+        run: |
+          set -euo pipefail
+
+          echo "::add-mask::$DB_URL"
+          echo "::add-mask::$DB_URL_UNPOOLED"
+
+          {
+            echo "DATABASE_URL=$DB_URL"
+            echo "DATABASE_URL_UNPOOLED=$DB_URL_UNPOOLED"
+          } >> "$GITHUB_ENV"
+
+      # TODO(db): switch to drizzle-kit migrate once migrations are tracked.
+      - name: Push database schema
+        run: bun --cwd packages/db drizzle-kit push --force
+
+      - name: Enable Neon Realtime and pull env
+        working-directory: tests
+        env:
+          NEON_API_KEY: ${{ secrets.CI_NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.CI_NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ steps.neon-branch.outputs.branch_id }}
+        run: |
+          set -euo pipefail
+
+          bunx neon realtime enable \
+            --project-id "$NEON_PROJECT_ID" \
+            --branch "$NEON_BRANCH_ID" \
+            --allowed-origin "http://localhost:3000"
+
+          realtime_env="$RUNNER_TEMP/neon-realtime.env"
+          trap 'rm -f "$realtime_env"' EXIT
+
+          bunx neon env pull \
+            --project-id "$NEON_PROJECT_ID" \
+            --branch "$NEON_BRANCH_ID" \
+            --file "$realtime_env" \
+            --service realtime
+
+          realtime_url="$(sed -nE "s/^NEON_REALTIME_URL=['\"]?([^'\"]*)['\"]?$/\1/p" "$realtime_env" | head -n1)"
+          realtime_secret="$(sed -nE "s/^NEON_REALTIME_SECRET=['\"]?([^'\"]*)['\"]?$/\1/p" "$realtime_env" | head -n1)"
+
+          if [ -z "$realtime_url" ] || [ -z "$realtime_secret" ]; then
+            echo "::error::Neon Realtime credentials were not written to $realtime_env"
+            exit 1
+          fi
+
+          echo "::add-mask::$realtime_secret"
+
+          {
+            echo "NEON_REALTIME_URL=$realtime_url"
+            echo "NEON_REALTIME_SECRET=$realtime_secret"
+            echo "NEXT_PUBLIC_NEON_REALTIME_URL=$realtime_url"
+          } >> "$GITHUB_ENV"
+
+      - name: Build apps for E2E
+        run: bun run build
+
+      - name: Resolve Playwright version
+        id: playwright
+        working-directory: tests
+        run: echo "version=$(bunx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66c329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
 
       - name: Install Chromium
-        run: bun --filter @baretext/web install-browser
+        run: bun --filter @baretext/e2e install-browser
 
-      - name: Run browser tests
-        run: bun run test:browser
+      - name: Run Playwright E2E
+        run: bun run test:e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() && failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            tests/playwright-report/
+            tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Delete Neon branch
+        if: always() && steps.neon-branch.outputs.branch_id != ''
+        working-directory: tests
+        env:
+          NEON_API_KEY: ${{ secrets.CI_NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.CI_NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ steps.neon-branch.outputs.branch_id }}
+        run: bunx neon branches delete "$NEON_BRANCH_ID" --project-id "$NEON_PROJECT_ID"
 
   commitlint:
     name: Commit lint
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Setup Bun workspace
+        uses: ./.github/actions/setup-bun
 
-      - name: Install commitlint
-        run: bun add -D @commitlint/cli @commitlint/config-conventional
-
-      - name: Print versions
+      - name: Validate commits with commitlint
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_HEAD_SHA: ${{ github.sha }}
         run: |
-          git --version
-          bun --version
-          bunx commitlint --version
+          set -euo pipefail
 
-      - name: Validate current commit (last commit) with commitlint
-        if: github.event_name == 'push'
-        run: bunx commitlint --last --verbose
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            bunx commitlint --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA" --verbose
+          elif git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null; then
+            bunx commitlint --from "$PUSH_BEFORE_SHA" --to "$PUSH_HEAD_SHA" --verbose
+          else
+            bunx commitlint --last --verbose
+          fi
 
-      - name: Validate PR commits with commitlint
-        if: github.event_name == 'pull_request'
-        run: >
-          bunx commitlint
-          --from ${{ github.event.pull_request.base.sha }}
-          --to ${{ github.event.pull_request.head.sha }}
-          --verbose
+  ci-gate:
+    name: CI gate
+    needs:
+      - changes
+      - check
+      - biome
+      - format
+      - build
+      - test-unit
+      - test-e2e
+      - commitlint
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail on failed or cancelled jobs
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

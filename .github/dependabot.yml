@@ -1,11 +1,24 @@
 version: 2
 
 updates:
+  - package-ecosystem: "github-actions"
+    directories:
+      - "/"
+      - "/.github/actions/*"
+    schedule:
+      interval: "weekly"
+
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
   - package-ecosystem: "bun"
     directories:
       - "/"
       - "/apps/*"
       - "/packages/*"
+      - "/tests"
 
     schedule:
       interval: "monthly"

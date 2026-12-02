@@ -12,9 +12,8 @@
     "dev": "bun run --watch src/index.ts",
     "build": "bun build.ts",
     "start": "bun index.js",
-    "check": "biome check",
-    "check:write": "biome check --write",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "check": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@baretext/auth": "workspace:*",
@@ -34,6 +33,7 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }
