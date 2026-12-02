@@ -20,7 +20,7 @@
     "@baretext/auth": "workspace:*",
     "@baretext/db": "workspace:*",
     "@electric-sql/client": "catalog:",
-    "@elysia/cors": "2.0.0-rc.0",
+    "@elysia/cors": "2.0.0-rc.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.300.0",
     "@opentelemetry/resources": "^3.0.0",
@@ -28,7 +28,7 @@
     "@opentelemetry/sdk-node": "^0.300.0",
     "@t3-oss/env-core": "catalog:",
     "drizzle-orm": "catalog:",
-    "elysia": "^2.0.0-rc.1",
+    "elysia": "^2.0.0-rc.6",
     "posthog-node": "^5.61.1",
     "zod": "catalog:"
   },
