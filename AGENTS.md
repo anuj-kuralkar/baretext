@@ -1,13 +1,16 @@
 # Baretext Agent Context
 
 ## Architecture
+
 Baretext is a Bun workspace monorepo (`apps/web`, `apps/api`, `packages/*`).
+
 - **Web**: Next.js frontend with Lexical (Yjs) editor, synchronized via ElectricSQL and TanStack DB.
 - **API**: ElysiaJS backend.
 - **Data**: Neon Postgres, Drizzle ORM, Upstash Redis.
 - **Auth**: Better Auth.
 
 ## Rules
+
 - **Environment**: Read `package.json` for dependency versions and workspace commands.
 - **Formatting**: Run `biome` scripts defined in the root `package.json` for linting.
 - **Testing**: Run tests using `bun run test` (Vitest), not bare `bun test`.
